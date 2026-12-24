@@ -1,42 +1,86 @@
-"""Update both endpoints via the admin page, then watch what the next sample uses."""
+"""Set endpoint_1 / endpoint_2 on the device, then watch /status for the
+next POST to each.
 
+    python tools/update-endpoints.py <endpoint_1> [endpoint_2]
+    python tools/update-endpoints.py "" <endpoint_2>     # endpoint_2 only
+    python tools/update-endpoints.py <endpoint_1> -      # "-" blanks endpoint_2
+
+The admin page's /save treats a missing `au_enabled` field as "unchecked",
+so a POST carrying only the endpoints would turn self-update OFF. This
+script re-submits every field from the current form and changes only the
+endpoints.
+"""
+
+import html
 import os
+import re
 import sys
 import time
 
 import requests
 
-ADMIN_URL  = "http://pool-temp.local/save"
-ADMIN_AUTH = ("admin", os.environ.get("ADMIN_PASS", "changeme"))
-LOCAL_API  = "http://127.0.0.1:18080/api/current"
+BASE = "http://pool-temp.local"
+AUTH = ("admin", os.environ.get("ADMIN_PASS", "changeme"))
+
+
+def current_form() -> dict:
+    r = requests.get(f"{BASE}/", auth=AUTH, timeout=10)
+    r.raise_for_status()
+    form = {}
+    for tag in re.findall(r"<input\b[^>]*>", r.text):
+        name = re.search(r'name="([^"]*)"', tag)
+        if not name:
+            continue
+        if 'type="checkbox"' in tag:
+            if " checked" in tag:
+                form[name.group(1)] = "1"
+            continue
+        value = re.search(r'value="([^"]*)"', tag)
+        form[name.group(1)] = html.unescape(value.group(1)) if value else ""
+    if "endpoint_1" not in form:
+        raise SystemExit("admin form has no endpoint_1 field; firmware changed?")
+    return form
+
+
+def counters() -> dict:
+    s = requests.get(f"{BASE}/status", timeout=5).json()
+    return {k: s[k] for k in ("posts_ep1_ok", "posts_ep1_failed",
+                              "posts_ep2_ok", "posts_ep2_failed")}
 
 
 def main() -> int:
-    primary  = sys.argv[1] if len(sys.argv) > 1 else ""
-    fallback = sys.argv[2] if len(sys.argv) > 2 else ""
+    ep1 = sys.argv[1] if len(sys.argv) > 1 else ""
+    ep2 = sys.argv[2] if len(sys.argv) > 2 else ""
+    if not ep1 and not ep2:
+        print(__doc__)
+        return 2
 
-    data = {}
-    if primary:  data["endpoint_primary"]  = primary
-    if fallback: data["endpoint_fallback"] = fallback
+    form = current_form()
+    if ep1:
+        form["endpoint_1"] = ep1
+    if ep2:
+        form["endpoint_2"] = "" if ep2 == "-" else ep2
+    print(f"endpoint_1 = {form['endpoint_1']!r}")
+    print(f"endpoint_2 = {form['endpoint_2']!r}")
 
-    print(f"--- POSTing {data} ---")
-    r = requests.post(ADMIN_URL, auth=ADMIN_AUTH, data=data, timeout=10, allow_redirects=False)
-    print(f"status: {r.status_code}  loc: {r.headers.get('Location')}")
+    before = counters()
+    r = requests.post(f"{BASE}/save", auth=AUTH, data=form, timeout=10,
+                      allow_redirects=False)
+    print(f"/save -> {r.status_code}")
     if r.status_code not in (200, 303):
         return 1
 
-    print("\n--- waiting up to 90s for fresh sample ---")
-    last_ts = (requests.get(LOCAL_API, timeout=5).json().get("pool") or {}).get("ts")
-    print(f"baseline ts: {last_ts}")
+    print("waiting up to 150s for the next sample cycle ...")
     start = time.time()
-    while time.time() - start < 90:
+    while time.time() - start < 150:
         time.sleep(5)
-        pool = requests.get(LOCAL_API, timeout=5).json().get("pool") or {}
-        if pool.get("ts") and pool["ts"] != last_ts:
-            print(f"\n*** NEW sample {pool['ts']}  {pool.get('temp_f')}F (age={pool.get('age_seconds')}s) ***")
-            return 0
-        print(f"  ts={pool.get('ts')} age={pool.get('age_seconds')}")
-    print("\nNo new sample in 90s.")
+        now = counters()
+        delta = {k: now[k] - before[k] for k in now}
+        if any(delta.values()):
+            print(f"next cycle: {delta}")
+            failed = delta["posts_ep1_failed"] or (form["endpoint_2"] and delta["posts_ep2_failed"])
+            return 3 if failed else 0
+    print("no POST attempt seen in 150s; check the serial monitor.")
     return 2
 
 

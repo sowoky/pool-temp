@@ -4,12 +4,10 @@ WiFi-connected pool thermometer for a neighborhood pool. An ESP32 reads
 one or more DS18B20 waterproof probes strapped to the filter-return line
 and POSTs JSON readings every ~60 seconds to an external HTTP receiver.
 
-> **Scope:** this repo is now **firmware-only**. The `website/` and
-> `test-server/` subdirectories are orphaned reference code from earlier
-> bring-up; they're no longer part of the project. The Caddy reverse
-> proxy that fronted the local receiver has been removed. See
-> `tools\disable-services.ps1` for the one-shot cleanup that stops and
-> disables the `PoolTempCaddy` service on Windows.
+> **Scope:** this repo is **firmware-only**. `website/` and `test-server/`
+> are orphaned reference code from early bring-up, except
+> `website/static/firmware/`, which is live: CI publishes the OTA binaries and
+> `latest.json` there and the fielded device polls it.
 
 ## Hardware
 
@@ -92,7 +90,7 @@ address.
 
 **Authentication:** every POST sends an `X-API-Key` header. Default
 `dev-key`, rotatable via the device admin page (basic auth) or
-`tools\update-endpoints.py`.
+`tools/update-endpoints.py`.
 
 **HTTPS:** when the configured URL is `https://`, the firmware uses
 `WiFiClientSecure::setInsecure()` — TLS still encrypts the bytes, but
@@ -186,14 +184,13 @@ GPIO 13 wire. If two sensors enumerate but their readings disagree by
 
 | Script | Purpose |
 |---|---|
-| `flash.ps1`, `flash-auto.ps1` | esptool wrappers — see the board-quirks notes in CLAUDE.md / Claude memory for the manual BOOT-dance timing this hardware needs |
+| `flash.ps1`, `flash-auto.ps1` | esptool wrappers — `flash.ps1`'s header has the manual BOOT-dance for when auto-reset fails |
 | `monitor.ps1` | open the serial monitor at 115200 |
 | `chip-id.ps1` | read MAC + chip rev |
 | `show-config.py` | scrape current NVS config + telemetry from the device admin page |
-| `update-endpoints.py` | push new `endpoint_1`/`endpoint_2` URLs to the device, then poll a local API for a fresh sample as confirmation |
-| `update-fallback.py` | same idea, `endpoint_2`-only |
+| `update-endpoints.py` | set `endpoint_1`/`endpoint_2` (`""` keeps one, `-` blanks endpoint 2), re-submitting the whole form so self-update stays on, then watch `/status` for the next POST to each |
+| `publish-firmware.ps1` | local-build fallback for the CI release pipeline (see `docs/firmware-releases.md`) |
 | `tcp-probe.py` | TCP sanity check against a host/port |
-| `disable-services.ps1` | one-time cleanup (elevated) — stops & disables `PoolTempCaddy`, removes the firewall rules for 80/443. Safe to run again; idempotent. |
 
 ## File layout
 
@@ -202,8 +199,10 @@ pool-temp/
   CLAUDE.md             -- project notes / context for AI assistants
   README.md             -- this file
   platformio.ini        -- esp32dev env + library deps
+  .github/workflows/firmware.yml -- CI: build + publish OTA binary on FW_VERSION bump
   docs/
     server-endpoint-spec.md  -- contract for whoever runs the HTTP receiver
+    firmware-releases.md     -- release pipeline (CI -> latest.json -> device)
   src/
     main.cpp                 -- ESP32 firmware
     config.cpp / config.h    -- NVS-backed runtime config
@@ -211,15 +210,13 @@ pool-temp/
     secrets.example.h        -- WiFi credentials template (committed)
     secrets.h                -- real WiFi credentials (gitignored)
   tools/                -- ESP32-side helpers (see table above)
-  website/              -- ORPHANED. Old local receiver/dashboard. Not part of the project anymore.
+  website/              -- ORPHANED old receiver/dashboard, except:
+    static/firmware/         -- LIVE: OTA binaries + latest.json the device polls
   test-server/          -- ORPHANED. Tiny stdlib HTTP receiver used during bring-up.
 ```
 
 ## Future / nice-to-have
 
 - Watchdog timer for total hangs (not just WiFi drops).
-- Replace the "first sensor wins" primary-temp logic with a hard-coded
-  ROM address so swapping the cable doesn't change which reading is
-  authoritative.
 - Pump-on detection via a current-sensing clamp on the pump leg, so the
   receiver can flag stale readings when the pump is off.

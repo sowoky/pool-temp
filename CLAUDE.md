@@ -8,11 +8,10 @@ POSTs JSON readings to an external HTTP endpoint every ~60 seconds. The
 endpoint is owned by someone else (the club's web admin) — **this repo is
 firmware-only.**
 
-> **Scope note (2026-05-14; reconfirmed dead 2026-05-31):** the `website/` and
-> `test-server/` subdirectories are **dead code** — the receiver we ran for early
-> bring-up, no longer part of this project; treat them as read-only reference. The
-> Caddy reverse-proxy that fronted that local server has been removed; the Windows
-> service `PoolTempCaddy` is stopped and disabled (see `tools\disable-services.ps1`).
+> **Scope note:** `website/` and `test-server/` are **dead code** (the receiver used for
+> early bring-up); treat them as read-only reference — **except `website/static/firmware/`,
+> which is live:** CI commits each `firmware-<VERSION>.bin` and `latest.json` there and the
+> fielded device's OTA polls it. Never move or delete that directory.
 >
 > **Keep this repo standalone — do NOT merge it into mswx (Kyle, 2026-05-31).** The
 > fielded ESP32 auto-updates OTA from
@@ -83,14 +82,13 @@ Canonical: **`docs/server-endpoint-spec.md`**. Each reading is POSTed to BOTH `e
 
 ESP32-side helpers (`tools/`):
 
-- `flash.ps1`, `flash-auto.ps1` — esptool wrappers; see [the board-quirks memory] for the manual BOOT-dance timing this hardware needs
+- `flash.ps1`, `flash-auto.ps1` — esptool wrappers; `flash.ps1`'s header has the manual BOOT-dance this board needs when auto-reset fails
 - `monitor.ps1` — serial monitor at 115200
 - `chip-id.ps1` — read MAC + chip rev
 - `show-config.py` — scrape current NVS config + `/status` telemetry from `http://pool-temp.local/`
-- `update-endpoints.py` — push new `endpoint_1`/`endpoint_2` URLs to the device admin page, then poll for a fresh sample as confirmation
-- `update-fallback.py` — same idea, `endpoint_2`-only
+- `update-endpoints.py` — set `endpoint_1`/`endpoint_2` on the device (re-submits the whole admin form, since a partial `/save` POST turns self-update off), then watch `/status` counters for the next POST to each
+- `publish-firmware.ps1` — local-build fallback for the CI release pipeline (`docs/firmware-releases.md`)
 - `tcp-probe.py` — quick connectivity sanity check
-- `disable-services.ps1` — one-time cleanup (run elevated) for the now-removed Caddy + DDNS bits on the Windows host
 
 ## Test plan
 
@@ -108,5 +106,4 @@ ESP32-side helpers (`tools/`):
 ## Future / nice-to-have
 
 - Watchdog timer for total hangs (not just WiFi drops)
-- Hard-code which sensor's ROM address is "primary" so swapping cables doesn't change which reading is authoritative
 - Pump-on detection via a current clamp on the pump leg, so the receiver can flag stale readings when the pump is off — overkill for v1

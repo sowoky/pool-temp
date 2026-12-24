@@ -32,9 +32,6 @@ website/disable-services.log
 test-server/server.log
 test-server/server.err.log
 
-# Caches
-tools/msc-cache/
-
 # OTA staging artifacts (rebuilt on demand; don't belong in source control)
 website/static/firmware.bin
 website/static/espota.py
