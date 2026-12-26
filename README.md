@@ -6,8 +6,8 @@ and POSTs JSON readings every ~60 seconds to an external HTTP receiver.
 
 > **Scope:** this repo is **firmware-only**. `website/` and `test-server/`
 > are orphaned reference code from early bring-up, except
-> `website/static/firmware/`, which is live: CI publishes the OTA binaries and
-> `latest.json` there and the fielded device polls it.
+> `website/static/firmware/latest.json`, which the device polls hourly.
+> Keep firmware builds private. They include Wi-Fi credentials.
 
 ## Hardware
 
@@ -127,9 +127,9 @@ Endpoint contract (what each receiver needs to accept) is in
 `checkForUpdate()` polls the `au_url` manifest hourly. If the manifest's
 `version` differs from the running `FW_VERSION`, the device downloads the
 binary URL it advertises and reflashes via `httpUpdate` (reboots on
-success). Toggle with `au_enabled`; tune the cadence with `au_period`. The
-full release pipeline (GitHub Actions → `latest.json` → device) is in
-`docs/firmware-releases.md`.
+success). Public downloads are suspended. Use a private LAN upload for
+updates as described in [firmware releases](docs/firmware-releases.md).
+Toggle with `au_enabled` and tune the cadence with `au_period`.
 
 ### On-device admin web UI
 
@@ -189,7 +189,7 @@ GPIO 13 wire. If two sensors enumerate but their readings disagree by
 | `chip-id.ps1` | read MAC + chip rev |
 | `show-config.py` | scrape current NVS config + telemetry from the device admin page |
 | `update-endpoints.py` | set `endpoint_1`/`endpoint_2` (`""` keeps one, `-` blanks endpoint 2), re-submitting the whole form so self-update stays on, then watch `/status` for the next POST to each |
-| `publish-firmware.ps1` | local-build fallback for the CI release pipeline (see `docs/firmware-releases.md`) |
+| `publish-firmware.ps1` | private build and optional LAN upload (see `docs/firmware-releases.md`) |
 | `tcp-probe.py` | TCP sanity check against a host/port |
 
 ## File layout
@@ -199,10 +199,10 @@ pool-temp/
   CLAUDE.md             -- project notes / context for AI assistants
   README.md             -- this file
   platformio.ini        -- esp32dev env + library deps
-  .github/workflows/firmware.yml -- CI: build + publish OTA binary on FW_VERSION bump
+  .github/workflows/check-firmware.yml -- compile with example credentials
   docs/
     server-endpoint-spec.md  -- contract for whoever runs the HTTP receiver
-    firmware-releases.md     -- release pipeline (CI -> latest.json -> device)
+    firmware-releases.md     -- private updates and manifest behavior
   src/
     main.cpp                 -- ESP32 firmware
     config.cpp / config.h    -- NVS-backed runtime config
@@ -211,7 +211,7 @@ pool-temp/
     secrets.h                -- real WiFi credentials (gitignored)
   tools/                -- ESP32-side helpers (see table above)
   website/              -- ORPHANED old receiver/dashboard, except:
-    static/firmware/         -- LIVE: OTA binaries + latest.json the device polls
+    static/firmware/         -- LIVE: latest.json, polled by the device
   test-server/          -- ORPHANED. Tiny stdlib HTTP receiver used during bring-up.
 ```
 

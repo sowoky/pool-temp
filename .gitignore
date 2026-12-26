@@ -33,7 +33,7 @@ test-server/server.log
 test-server/server.err.log
 
 # OTA staging artifacts (rebuilt on demand; don't belong in source control)
-website/static/firmware.bin
+*.bin
 website/static/espota.py
 tools/gtsr1.pem
 

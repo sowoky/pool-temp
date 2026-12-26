@@ -8,18 +8,11 @@ POSTs JSON readings to an external HTTP endpoint every ~60 seconds. The
 endpoint is owned by someone else (the club's web admin) — **this repo is
 firmware-only.**
 
-> **Scope note:** `website/` and `test-server/` are **dead code** (the receiver used for
-> early bring-up); treat them as read-only reference — **except `website/static/firmware/`,
-> which is live:** CI commits each `firmware-<VERSION>.bin` and `latest.json` there and the
-> fielded device's OTA polls it. Never move or delete that directory.
->
-> **Keep this repo standalone — do NOT merge it into mswx (Kyle, 2026-05-31).** The
-> fielded ESP32 auto-updates OTA from
-> `raw.githubusercontent.com/sowoky/pool-temp/.../latest.json` (GitHub Actions
-> publishes the `.bin` + manifest on push). Renaming / moving / merging this repo
-> **breaks OTA on the deployed pool controller** — it would silently stop getting
-> firmware updates, or force a manual reflash. The firmware is self-contained and
-> working; leave it where it is. (The only live part of the project IS the firmware.)
+> Keep this repository public and standalone. The ESP32 polls
+> `website/static/firmware/latest.json` on GitHub every hour. Preserve that URL.
+> The rest of `website/` and `test-server/` are read-only references.
+> Firmware embeds Wi-Fi credentials. Keep images private, including release assets.
+> See [firmware releases](docs/firmware-releases.md) for local updates.
 
 ## Hardware
 
@@ -87,7 +80,7 @@ ESP32-side helpers (`tools/`):
 - `chip-id.ps1` — read MAC + chip rev
 - `show-config.py` — scrape current NVS config + `/status` telemetry from `http://pool-temp.local/`
 - `update-endpoints.py` — set `endpoint_1`/`endpoint_2` on the device (re-submits the whole admin form, since a partial `/save` POST turns self-update off), then watch `/status` counters for the next POST to each
-- `publish-firmware.ps1` — local-build fallback for the CI release pipeline (`docs/firmware-releases.md`)
+- `publish-firmware.ps1` — private build and optional LAN upload (`docs/firmware-releases.md`)
 - `tcp-probe.py` — quick connectivity sanity check
 
 ## Test plan
